@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <title>Gorilla Tag Style VR - WebXR</title>
+    <meta name="description" content="Gorilla Tag movement in WebXR using A-Frame">
+    <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
+    <style>
+      body { margin: 0; overflow: hidden; background-color: #000; }
+    </style>
+  </head>
+  <body>
+    <script>
+      AFRAME.registerComponent('gorilla-movement', {
+        schema: {
+          speed: { type: 'number', default: 1.0 },
+          friction: { type: 'number', default: 0.95 },
+          gravity: { type: 'number', default: -0.01 }
+        },
+        init: function () {
+          this.velocity = new THREE.Vector3();
+          this.leftHand = document.querySelector('#leftHand');
+          this.rightHand = document.querySelector('#rightHand');
+          this.rig = this.el;
+          this.prevLeftPos = new THREE.Vector3();
+          this.prevRightPos = new THREE.Vector3();
+          this.leftGrabbing = false;
+          this.rightGrabbing = false;
+
+          this.leftHand.addEventListener('triggerdown', () => { this.leftGrabbing = true; });
+          this.leftHand.addEventListener('triggerup', () => { this.leftGrabbing = false; });
+          this.rightHand.addEventListener('triggerdown', () => { this.rightGrabbing = true; });
+          this.rightHand.addEventListener('triggerup', () => { this.rightGrabbing = false; });
+        },
+        tick: function (time, delta) {
+          if (!delta) return;
+          const currentLeftPos = new THREE.Vector3();
+          const currentRightPos = new THREE.Vector3();
+          this.leftHand.object3D.getWorldPosition(currentLeftPos);
+          this.rightHand.object3D.getWorldPosition(currentRightPos);
+
+          if (this.prevLeftPos.length() !== 0) {
+            const leftMove = new THREE.Vector3().subVectors(this.prevLeftPos, currentLeftPos);
+            const rightMove = new THREE.Vector3().subVectors(this.prevRightPos, currentRightPos);
+            if (this.leftGrabbing) this.velocity.addScaledVector(leftMove, this.data.speed * 10);
+            if (this.rightGrabbing) this.velocity.addScaledVector(rightMove, this.data.speed * 10);
+          }
+
+          this.prevLeftPos.copy(currentLeftPos);
+          this.prevRightPos.copy(currentRightPos);
+
+          if (this.rig.object3D.position.y > 0 || this.velocity.y > 0) {
+            this.velocity.y += this.data.gravity;
+          }
+
+          this.rig.object3D.position.add(this.velocity);
+
+          if (this.rig.object3D.position.y <= 0) {
+            this.rig.object3D.position.y = 0;
+            this.velocity.y = Math.max(0, this.velocity.y);
+          }
+          this.velocity.multiplyScalar(this.data.friction);
+        }
+      });
+    </script>
+    <a-scene gorilla-movement>
+      <a-entity id="rig" position="0 0 0">
+        <a-entity camera position="0 1.6 0" look-controls></a-entity>
+        <a-entity id="leftHand" hand-controls="hand: left"></a-entity>
+        <a-entity id="rightHand" hand-controls="hand: right"></a-entity>
+      </a-entity>
+      <a-sky color="#87CEEB"></a-sky>
+      <a-plane position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#7BC8A4"></a-plane>
+      <a-box position="-2 0.5 -3" color="#4CC3D9"></a-box>
+      <a-sphere position="0 1.25 -5" radius="1.25" color="#EF2D5E"></a-sphere>
+      <a-cylinder position="2 0.75 -3" radius="0.5" height="1.5" color="#FFC65D"></a-cylinder>
+    </a-scene>
+  </body>
+</html>
