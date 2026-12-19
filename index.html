@@ -13,67 +13,135 @@
     <script>
       AFRAME.registerComponent('gorilla-movement', {
         schema: {
-          speed: { type: 'number', default: 1.0 },
-          friction: { type: 'number', default: 0.95 },
-          gravity: { type: 'number', default: -0.01 }
+          speed: { type: 'number', default: 1.2 },
+          friction: { type: 'number', default: 0.96 },
+          gravity: { type: 'number', default: -0.012 }
         },
+
         init: function () {
-          this.velocity = new THREE.Vector3();
+          this.velocity = new THREE.Vector3(0, 0, 0);
           this.leftHand = document.querySelector('#leftHand');
           this.rightHand = document.querySelector('#rightHand');
           this.rig = this.el;
-          this.prevLeftPos = new THREE.Vector3();
-          this.prevRightPos = new THREE.Vector3();
+
+          this.prevLeftPos = null;
+          this.prevRightPos = null;
+
           this.leftGrabbing = false;
           this.rightGrabbing = false;
 
+          // Grip / Trigger events
           this.leftHand.addEventListener('triggerdown', () => { this.leftGrabbing = true; });
           this.leftHand.addEventListener('triggerup', () => { this.leftGrabbing = false; });
+          this.leftHand.addEventListener('gripdown', () => { this.leftGrabbing = true; });
+          this.leftHand.addEventListener('gripup', () => { this.leftGrabbing = false; });
+
           this.rightHand.addEventListener('triggerdown', () => { this.rightGrabbing = true; });
           this.rightHand.addEventListener('triggerup', () => { this.rightGrabbing = false; });
+          this.rightHand.addEventListener('gripdown', () => { this.rightGrabbing = true; });
+          this.rightHand.addEventListener('gripup', () => { this.rightGrabbing = false; });
         },
+
         tick: function (time, delta) {
-          if (!delta) return;
-          const currentLeftPos = new THREE.Vector3();
-          const currentRightPos = new THREE.Vector3();
-          this.leftHand.object3D.getWorldPosition(currentLeftPos);
-          this.rightHand.object3D.getWorldPosition(currentRightPos);
+          if (!delta || delta > 100) return;
 
-          if (this.prevLeftPos.length() !== 0) {
-            const leftMove = new THREE.Vector3().subVectors(this.prevLeftPos, currentLeftPos);
-            const rightMove = new THREE.Vector3().subVectors(this.prevRightPos, currentRightPos);
-            if (this.leftGrabbing) this.velocity.addScaledVector(leftMove, this.data.speed * 10);
-            if (this.rightGrabbing) this.velocity.addScaledVector(rightMove, this.data.speed * 10);
+          const curLeft = new THREE.Vector3();
+          const curRight = new THREE.Vector3();
+
+          this.leftHand.object3D.getWorldPosition(curLeft);
+          this.rightHand.object3D.getWorldPosition(curRight);
+
+          // Left Hand propulsion
+          if (this.prevLeftPos) {
+            if (this.leftGrabbing) {
+              const deltaLeft = new THREE.Vector3().subVectors(this.prevLeftPos, curLeft);
+              deltaLeft.clampLength(0, 0.4);
+              this.velocity.addScaledVector(deltaLeft, this.data.speed * 8);
+            }
+          } else {
+            this.prevLeftPos = new THREE.Vector3();
           }
+          this.prevLeftPos.copy(curLeft);
 
-          this.prevLeftPos.copy(currentLeftPos);
-          this.prevRightPos.copy(currentRightPos);
+          // Right Hand propulsion
+          if (this.prevRightPos) {
+            if (this.rightGrabbing) {
+              const deltaRight = new THREE.Vector3().subVectors(this.prevRightPos, curRight);
+              deltaRight.clampLength(0, 0.4);
+              this.velocity.addScaledVector(deltaRight, this.data.speed * 8);
+            }
+          } else {
+            this.prevRightPos = new THREE.Vector3();
+          }
+          this.prevRightPos.copy(curRight);
 
+          this.velocity.clampLength(0, 0.8);
+
+          // Gravity
           if (this.rig.object3D.position.y > 0 || this.velocity.y > 0) {
             this.velocity.y += this.data.gravity;
           }
 
+          // Rig movement
           this.rig.object3D.position.add(this.velocity);
 
+          // Floor boundary
           if (this.rig.object3D.position.y <= 0) {
             this.rig.object3D.position.y = 0;
-            this.velocity.y = Math.max(0, this.velocity.y);
+            if (this.velocity.y < 0) {
+              this.velocity.y = 0;
+            }
           }
+
           this.velocity.multiplyScalar(this.data.friction);
         }
       });
     </script>
-    <a-scene gorilla-movement>
+
+    <a-scene gorilla-movement background="color: #87CEEB">
+      <!-- Player Rig -->
       <a-entity id="rig" position="0 0 0">
         <a-entity camera position="0 1.6 0" look-controls></a-entity>
-        <a-entity id="leftHand" hand-controls="hand: left"></a-entity>
-        <a-entity id="rightHand" hand-controls="hand: right"></a-entity>
+        
+        <!-- Left Hand with Palm + 2 Grouped Fingers + 1 Thumb -->
+        <a-entity id="leftHand" hand-controls="hand: left">
+          <!-- Main Palm -->
+          <a-box width="0.10" height="0.06" depth="0.11" color="#5c3818" position="0 0 -0.04"></a-box>
+          <!-- Grouped Finger 1 (Index/Middle bundle) -->
+          <a-capsule radius="0.022" length="0.07" rotation="90 0 0" position="-0.025 0 -0.12" color="#4a2e12"></a-capsule>
+          <!-- Grouped Finger 2 (Ring/Pinky bundle) -->
+          <a-capsule radius="0.022" length="0.07" rotation="90 0 0" position="0.025 0 -0.12" color="#4a2e12"></a-capsule>
+          <!-- Left Thumb -->
+          <a-capsule radius="0.02" length="0.05" rotation="45 55 0" position="0.06 -0.01 -0.04" color="#4a2e12"></a-capsule>
+        </a-entity>
+
+        <!-- Right Hand with Palm + 2 Grouped Fingers + 1 Thumb -->
+        <a-entity id="rightHand" hand-controls="hand: right">
+          <!-- Main Palm -->
+          <a-box width="0.10" height="0.06" depth="0.11" color="#5c3818" position="0 0 -0.04"></a-box>
+          <!-- Grouped Finger 1 (Index/Middle bundle) -->
+          <a-capsule radius="0.022" length="0.07" rotation="90 0 0" position="-0.025 0 -0.12" color="#4a2e12"></a-capsule>
+          <!-- Grouped Finger 2 (Ring/Pinky bundle) -->
+          <a-capsule radius="0.022" length="0.07" rotation="90 0 0" position="0.025 0 -0.12" color="#4a2e12"></a-capsule>
+          <!-- Right Thumb -->
+          <a-capsule radius="0.02" length="0.05" rotation="45 -55 0" position="-0.06 -0.01 -0.04" color="#4a2e12"></a-capsule>
+        </a-entity>
       </a-entity>
-      <a-sky color="#87CEEB"></a-sky>
-      <a-plane position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#7BC8A4"></a-plane>
-      <a-box position="-2 0.5 -3" color="#4CC3D9"></a-box>
-      <a-sphere position="0 1.25 -5" radius="1.25" color="#EF2D5E"></a-sphere>
-      <a-cylinder position="2 0.75 -3" radius="0.5" height="1.5" color="#FFC65D"></a-cylinder>
+
+      <!-- Forest Environment -->
+      <a-plane position="0 0 0" rotation="-90 0 0" width="100" height="100" color="#2d6e35"></a-plane>
+
+      <!-- Platform / Jungle structures to climb and jump on -->
+      <a-box position="0 1 -4" width="2.5" height="2" depth="2.5" color="#6b4226"></a-box>
+      <a-box position="-4 2 -6" width="3" height="4" depth="3" color="#54331d"></a-box>
+      <a-box position="4 1.5 -6" width="3" height="3" depth="3" color="#54331d"></a-box>
+      
+      <!-- Big Tree Trunk with Branches -->
+      <a-cylinder position="0 5 -9" radius="1.2" height="10" color="#3d2314"></a-cylinder>
+      <a-box position="1.5 4 -9" width="3" height="0.5" depth="0.8" rotation="0 0 15" color="#54331d"></a-box>
+      <a-box position="-1.5 6 -9" width="3" height="0.5" depth="0.8" rotation="0 0 -15" color="#54331d"></a-box>
+      <!-- Tree Foliage Top -->
+      <a-cone position="0 11 -9" radius-bottom="4.5" radius-top="0.2" height="4" color="#1e5424"></a-cone>
     </a-scene>
   </body>
 </html>
